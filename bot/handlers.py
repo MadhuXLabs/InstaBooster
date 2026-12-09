@@ -169,17 +169,45 @@ async def support_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
     return SUPPORT_TEXT
 
+
 async def support_receive(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    msg = update.message.text.strip()[:2000]
-    mid = db.save_support(update.effective_user.id, update.effective_user.username, msg)
-    await update.message.reply_text(f"Message sent to admin. Ticket #{mid}.", reply_markup=main_menu())
+    raw_message = update.message.text or ""
+    msg = raw_message.strip()
+
+    if not msg:
+        await update.message.reply_text("Please send a message.")
+        return SUPPORT_TEXT
+
+    if len(msg) > 2000:
+        await update.message.reply_text("Message is too long. Maximum 2000 characters.")
+        return SUPPORT_TEXT
+
+    user = update.effective_user
+    mid = db.save_support(user.id, user.username, msg)
+
+    await update.message.reply_text(
+        f"Message sent to admin. Ticket #{mid}.",
+        reply_markup=main_menu()
+    )
+
+    safe_msg = escape(msg)
+    safe_name = escape(safe_username(user))
+
     await context.bot.send_message(
         ADMIN_ID,
-        f"☎️ <b>SUPPORT TICKET #{mid}</b>\nFrom: {safe_username(update.effective_user)}\n"
-        f"User ID: <code>{update.effective_user.id}</code>\n\n{msg}",
+        f"☎️ <b>SUPPORT TICKET #{mid}</b>\n"
+        f"From: {safe_name}\n"
+        f"User ID: <code>{user.id}</code>\n\n"
+        f"{safe_msg}",
         parse_mode="HTML",
-        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Reply", callback_data=f"reply:{update.effective_user.id}")]])
+        reply_markup=InlineKeyboardMarkup([[
+            InlineKeyboardButton(
+                "Reply",
+                callback_data=f"reply:{user.id}"
+            )
+        ]])
     )
+
     return ConversationHandler.END
 
 async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
